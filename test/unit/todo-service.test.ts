@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AppError } from '../../src/errors.js';
 import { InMemoryTodoRepository } from '../../src/todos/in-memory-repository.js';
-import { TodoService, normalizeTitle } from '../../src/todos/service.js';
+import { TodoService, normalizeTitle, normalizeQuery } from '../../src/todos/service.js';
+import type { ListTodoInput } from '../../src/todos/service.js';
 
 describe('normalizeTitle', () => {
   it('trims surrounding whitespace', () => {
@@ -136,5 +137,142 @@ describe('TodoService', () => {
     await service.create({ title: 'one' });
     await service.create({ title: 'two' });
     expect((await service.list()).map((t) => t.title)).toEqual(['one', 'two']);
+  });
+});
+
+describe('normalizeQuery', () => {
+  it('returns an empty filter when nothing is given', () => {
+    expect(normalizeQuery({})).toEqual({});
+  });
+
+  it('passes a completed filter through unchanged', () => {
+    expect(normalizeQuery({ completed: 'true' })).toEqual({ completed: true });
+    expect(normalizeQuery({ completed: 'false' })).toEqual({ completed: false });
+  });
+
+  it('trims q before matching', () => {
+    expect(normalizeQuery({ q: '  milk  ' })).toEqual({ q: 'milk' });
+  });
+
+  it('rejects an empty or whitespace-only q with VALIDATION_ERROR', () => {
+    for (const q of ['', '   ', '\t\n']) {
+      expect(() => normalizeQuery({ q })).toThrow(AppError);
+      try {
+        normalizeQuery({ q });
+      } catch (err) {
+        expect((err as AppError).code).toBe('VALIDATION_ERROR');
+        expect((err as AppError).statusCode).toBe(400);
+      }
+    }
+  });
+
+  it('accepts a 200-character q and rejects 201, counting code points after trim', () => {
+    expect(normalizeQuery({ q: 'a'.repeat(200) })).toEqual({ q: 'a'.repeat(200) });
+    expect(() => normalizeQuery({ q: 'a'.repeat(201) })).toThrow(AppError);
+    expect(normalizeQuery({ q: '  ' + '😀'.repeat(200) + '  ' })).toEqual({ q: '😀'.repeat(200) });
+    expect(() => normalizeQuery({ q: '😀'.repeat(201) })).toThrow(AppError);
+  });
+
+  it('rejects a repeated q (decoded to an array) with VALIDATION_ERROR', () => {
+    const input: ListTodoInput = { q: ['a', 'b'] as unknown as string };
+    expect(() => normalizeQuery(input)).toThrow(AppError);
+    try {
+      normalizeQuery(input);
+    } catch (err) {
+      expect((err as AppError).code).toBe('VALIDATION_ERROR');
+    }
+  });
+
+  it('keeps q and completed as an AND filter', () => {
+    expect(normalizeQuery({ q: ' milk ', completed: 'false' })).toEqual({
+      q: 'milk',
+      completed: false,
+    });
+  });
+});
+
+describe('TodoService.list with filters', () => {
+  let repo: InMemoryTodoRepository;
+  let service: TodoService;
+  let nextId: number;
+
+  beforeEach(() => {
+    repo = new InMemoryTodoRepository();
+    nextId = 0;
+    service = new TodoService(repo, {
+      now: () => new Date('2026-01-01T00:00:00.000Z'),
+      newId: () => `id-${String(++nextId)}`,
+    });
+  });
+
+  async function seed(): Promise<void> {
+    await service.create({ title: 'Buy Milk' });
+    await service.create({ title: 'buy bread', completed: true });
+    await service.create({ title: 'oat MILK', completed: true });
+    await service.create({ title: 'walk dog' });
+  }
+  it('lists all items when no filter is given', async () => {
+    await seed();
+    expect((await service.list()).map((t) => t.title)).toEqual([
+      'Buy Milk',
+      'buy bread',
+      'oat MILK',
+      'walk dog',
+    ]);
+  });
+
+  it('filters by q case-insensitively as a substring', async () => {
+    await seed();
+    expect((await service.list({ q: 'milk' })).map((t) => t.title)).toEqual([
+      'Buy Milk',
+      'oat MILK',
+    ]);
+    expect((await service.list({ q: 'MILK' })).map((t) => t.title)).toEqual([
+      'Buy Milk',
+      'oat MILK',
+    ]);
+  });
+
+  it('filters by completed', async () => {
+    await seed();
+    expect((await service.list({ completed: 'true' })).map((t) => t.title)).toEqual([
+      'buy bread',
+      'oat MILK',
+    ]);
+    expect((await service.list({ completed: 'false' })).map((t) => t.title)).toEqual([
+      'Buy Milk',
+      'walk dog',
+    ]);
+  });
+
+  it('ANDs q and completed', async () => {
+    await seed();
+    expect((await service.list({ q: 'milk', completed: 'false' })).map((t) => t.title)).toEqual([
+      'Buy Milk',
+    ]);
+    expect((await service.list({ q: 'milk', completed: 'true' })).map((t) => t.title)).toEqual([
+      'oat MILK',
+    ]);
+  });
+
+  it('returns [] when nothing matches', async () => {
+    await seed();
+    expect(await service.list({ q: 'zzz' })).toEqual([]);
+  });
+
+  it('keeps creation order under filters', async () => {
+    await seed();
+    expect((await service.list({ completed: 'true' })).map((t) => t.title)).toEqual([
+      'buy bread',
+      'oat MILK',
+    ]);
+  });
+
+  it('trims q before matching', async () => {
+    await seed();
+    expect((await service.list({ q: '  milk  ' })).map((t) => t.title)).toEqual([
+      'Buy Milk',
+      'oat MILK',
+    ]);
   });
 });
