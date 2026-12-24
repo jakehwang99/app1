@@ -1,7 +1,12 @@
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
-import type { TodoService } from './service.js';
+import type { TodoService, ListTodoInput } from './service.js';
 import type { CreateTodoInput, UpdateTodoInput } from './types.js';
-import { createTodoBodySchema, todoIdParamsSchema, updateTodoBodySchema } from './schemas.js';
+import {
+  createTodoBodySchema,
+  listTodosQuerySchema,
+  todoIdParamsSchema,
+  updateTodoBodySchema,
+} from './schemas.js';
 
 export type TodoRoutesOptions = {
   service: TodoService;
@@ -25,7 +30,16 @@ function registerTodoRoutes(app: FastifyInstance, service: TodoService): void {
     },
   );
 
-  app.get('/todos', async () => service.list());
+  app.get(
+    '/todos',
+    {
+      // HLD section 8: completed is matched exactly as the strings "true" /
+      // "false", so disable type coercion for this query schema.
+      schema: { query: listTodosQuerySchema },
+      querystring: { coerceTypes: false },
+    },
+    async (request) => service.list(request.query as ListTodoInput),
+  );
 
   app.get<{ Params: IdParams }>(
     '/todos/:id',

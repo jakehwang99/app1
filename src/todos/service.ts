@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { notFoundError, validationError } from '../errors.js';
 import type { TodoRepository } from './repository.js';
-import type { CreateTodoInput, Todo, UpdateTodoInput } from './types.js';
+import type { CreateTodoInput, Todo, TodoFilter, UpdateTodoInput } from './types.js';
 
 export const TITLE_MAX_LENGTH = 200;
+
+export type ListTodoInput = {
+  q?: string;
+  completed?: 'true' | 'false';
+};
 
 export type TodoServiceOptions = {
   now?: () => Date;
@@ -25,6 +30,50 @@ export function normalizeTitle(raw: string): string {
     ]);
   }
   return title;
+}
+
+/**
+ * Normalizes the GET /todos query into a repository filter (HLD section 8).
+ *
+ * `completed` arrives from the query schema as a strict string (exactly `true` /
+ * `false`); a boolean is also accepted so callers may pass a real boolean. It is
+ * converted to a boolean here. `q` is trimmed before matching and must be 1 to 200
+ * characters after trimming; empty or whitespace-only, and over-long, queries are
+ * rejected. A repeated `q` (decoded by the query parser to an array) is rejected.
+ * The service owns these rules; the repository receives an already-normalized
+ * filter and only does the matching.
+ */
+export function normalizeQuery(
+  input: ListTodoInput & { completed?: 'true' | 'false' | boolean },
+): TodoFilter {
+  const filter: TodoFilter = {};
+  if (input.completed !== undefined) {
+    filter.completed = input.completed === true || input.completed === 'true';
+  }
+
+  if (input.q === undefined) return filter;
+
+  const q = input.q;
+  if (typeof q !== 'string') {
+    throw validationError('q must be a single string', [
+      { field: 'q', message: 'must be provided once' },
+    ]);
+  }
+
+  const trimmed = q.trim();
+  if (trimmed.length === 0) {
+    throw validationError('q must not be empty', [
+      { field: 'q', message: 'must not be empty or whitespace only' },
+    ]);
+  }
+  if (Array.from(trimmed).length > TITLE_MAX_LENGTH) {
+    throw validationError(`q must be at most ${String(TITLE_MAX_LENGTH)} characters`, [
+      { field: 'q', message: `must be at most ${String(TITLE_MAX_LENGTH)} characters` },
+    ]);
+  }
+  filter.q = trimmed;
+
+  return filter;
 }
 
 export class TodoService {
@@ -50,8 +99,8 @@ export class TodoService {
     return this.repo.create(todo);
   }
 
-  list(): Promise<Todo[]> {
-    return this.repo.list();
+  list(input: ListTodoInput = {}): Promise<Todo[]> {
+    return this.repo.list(normalizeQuery(input));
   }
 
   async get(id: string): Promise<Todo> {
