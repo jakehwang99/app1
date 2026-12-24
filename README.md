@@ -59,13 +59,13 @@ A to-do item:
 }
 ```
 
-| Method | Path         | Success              | Errors       |
-| ------ | ------------ | -------------------- | ------------ |
-| POST   | `/todos`     | `201` created item   | `400`        |
-| GET    | `/todos`     | `200` array of items |              |
-| GET    | `/todos/:id` | `200` item           | `404`        |
-| PATCH  | `/todos/:id` | `200` updated item   | `400`, `404` |
-| DELETE | `/todos/:id` | `204` no body        | `404`        |
+| Method | Path         | Success                                                | Errors       |
+| ------ | ------------ | ------------------------------------------------------ | ------------ |
+| POST   | `/todos`     | `201` created item                                     | `400`        |
+| GET    | `/todos`     | `200` array of items (optional `q`/`completed` search) | `400`        |
+| GET    | `/todos/:id` | `200` item                                             | `404`        |
+| PATCH  | `/todos/:id` | `200` updated item                                     | `400`, `404` |
+| DELETE | `/todos/:id` | `204` no body                                          | `404`        |
 
 Title rules: a string, trimmed, 1 to 200 characters after trimming. Unknown body fields are rejected. `completed` must be a JSON boolean.
 
@@ -97,6 +97,44 @@ List all items, in creation order:
 
 ```bash
 curl "$BASE/todos"
+```
+
+### Search
+
+`GET /todos` accepts two optional query parameters, combined with AND:
+
+| Param       | Meaning                                                |
+| ----------- | ------------------------------------------------------ |
+| `q`         | Case-insensitive substring match on `title` (literal). |
+| `completed` | Exactly `true` or `false` (case-sensitive).            |
+
+- `q` is trimmed before matching and must be 1 to 200 characters after trimming.
+- Matching is a literal substring: `%`, `*`, `_`, `\`, and regex characters have no special meaning.
+- No matches returns `200 []` (not 404). Results keep creation order.
+- Unknown query parameters are ignored. A repeated `q` or `completed` returns `400`.
+
+Find items whose title contains "milk" (in any case):
+
+```bash
+curl "$BASE/todos?q=milk"
+```
+
+Open items that mention "milk":
+
+```bash
+curl "$BASE/todos?q=milk%20&completed=false"  # %20 is a space
+```
+
+Only completed items:
+
+```bash
+curl "$BASE/todos?completed=true"
+```
+
+An invalid `completed` value (anything other than `true` or `false`) returns `400`:
+
+```bash
+curl -i "$BASE/todos?completed=yes"   # 400 VALIDATION_ERROR
 ```
 
 Get one item (replace `ID` with an `id` from a previous response):
@@ -180,4 +218,4 @@ Routes call the service, and the service calls the repository. Only the reposito
 
 - In-memory storage only. Data is not persisted across restarts.
 - No pagination and no authentication.
-- No search yet.
+- Search is a literal, case-insensitive substring match on `title` only; no fuzzy or full-text search, and no sorting or pagination.
