@@ -1,1 +1,4 @@
 docs/status.md
+node_modules/
+dist/
+coverage/
