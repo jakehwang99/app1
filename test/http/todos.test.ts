@@ -318,6 +318,68 @@ describe('/todos HTTP API', () => {
     });
   });
 
+  describe('DELETE /todos (clear all, APP1-S4)', () => {
+    it('AC1: returns 204 with no body when the store has items', async () => {
+      await createOk('first');
+      await createOk('second');
+      const res = await app.inject({ method: 'DELETE', url: '/todos' });
+      expect(res.statusCode).toBe(204);
+      expect(res.body).toBe('');
+    });
+
+    it('AC2: after clear, GET /todos returns 200 []', async () => {
+      await createOk('first');
+      await createOk('second');
+      await app.inject({ method: 'DELETE', url: '/todos' });
+      const res = await app.inject({ method: 'GET', url: '/todos' });
+      expect(res.statusCode).toBe(200);
+      expect(body<Todo[]>(res)).toEqual([]);
+    });
+
+    it('AC3: clearing an empty store returns 204 (not 404/500)', async () => {
+      const res = await app.inject({ method: 'DELETE', url: '/todos' });
+      expect(res.statusCode).toBe(204);
+      expect(res.body).toBe('');
+      // And the store is still empty afterwards.
+      expect(body<Todo[]>(await app.inject({ method: 'GET', url: '/todos' }))).toEqual([]);
+    });
+
+    it('AC4: a second DELETE /todos is still 204 (idempotent)', async () => {
+      await createOk('first');
+      const first = await app.inject({ method: 'DELETE', url: '/todos' });
+      expect(first.statusCode).toBe(204);
+      const second = await app.inject({ method: 'DELETE', url: '/todos' });
+      expect(second.statusCode).toBe(204);
+      expect(second.body).toBe('');
+      expect(body<Todo[]>(await app.inject({ method: 'GET', url: '/todos' }))).toEqual([]);
+    });
+
+    it('AC5: the route clears through the service (store is actually empty)', async () => {
+      await createOk('a');
+      await createOk('b');
+      await createOk('c');
+      await app.inject({ method: 'DELETE', url: '/todos' });
+      // Every prior id is now gone; the store is empty and reusable.
+      for (const id of ['todo-1', 'todo-2', 'todo-3']) {
+        expect((await app.inject({ method: 'GET', url: `/todos/${id}` })).statusCode).toBe(404);
+      }
+      // The store is reusable, not broken: a create after the clear works.
+      const after = await createOk('after clear');
+      expect(
+        body<Todo[]>(await app.inject({ method: 'GET', url: '/todos' })).map((t) => t.title),
+      ).toEqual(['after clear']);
+      expect(after.id).toBe('todo-4');
+    });
+
+    it('AC7: clear-all is a one-call, unauthenticated local wipe (no body, no guard)', async () => {
+      // No confirm flag, token, or body is required; a bare DELETE wipes everything.
+      await createOk('plain');
+      const res = await app.inject({ method: 'DELETE', url: '/todos' });
+      expect(res.statusCode).toBe(204);
+      expect(res.body).toBe('');
+    });
+  });
+
   describe('unknown routes', () => {
     it('AC11: returns 404 NOT_FOUND in the standard shape', async () => {
       const res = await app.inject({ method: 'GET', url: '/nope' });

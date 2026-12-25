@@ -65,6 +65,7 @@ A to-do item:
 | GET    | `/todos`     | `200` array of items (optional `q`/`completed` search) | `400`        |
 | GET    | `/todos/:id` | `200` item                                             | `404`        |
 | PATCH  | `/todos/:id` | `200` updated item                                     | `400`, `404` |
+| DELETE | `/todos`     | `204` no body (clears every item, idempotent)          | -            |
 | DELETE | `/todos/:id` | `204` no body                                          | `404`        |
 
 Title rules: a string, trimmed, 1 to 200 characters after trimming. Unknown body fields are rejected. `completed` must be a JSON boolean.
@@ -164,6 +165,20 @@ Delete an item:
 
 ```bash
 curl -i -X DELETE "$BASE/todos/$ID"
+```
+
+### Clear all
+
+`DELETE /todos` deletes every to-do item in one call and returns `204 No Content`
+with no body, always. It is idempotent: calling it again (or on an already-empty
+store) also returns `204`. After a clear, `GET /todos` returns `200 []`.
+
+In v1 this is a one-call, unauthenticated local wipe (no confirm flag, token, or
+soft-delete). It is a destructive operation with no undo.
+
+```bash
+curl -i -X DELETE "$BASE/todos"
+curl "$BASE/todos"   # 200 []
 ```
 
 ### Errors

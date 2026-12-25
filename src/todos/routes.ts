@@ -56,6 +56,14 @@ function registerTodoRoutes(app: FastifyInstance, service: TodoService): void {
     async (request) => service.update(request.params.id, request.body),
   );
 
+  // APP1-S4 (HLD 14 / D4-D7): DELETE /todos wipes every item in one call and
+  // always returns 204 No Content (idempotent, no body). The route calls the
+  // service; it never touches the repository (HLD 14.3 / layering).
+  app.delete('/todos', async (_request, reply) => {
+    await service.clearAll();
+    return reply.status(204).send();
+  });
+
   app.delete<{ Params: IdParams }>(
     '/todos/:id',
     { schema: { params: todoIdParamsSchema } },

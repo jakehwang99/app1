@@ -29,7 +29,10 @@ function runBoth(
   inMemoryName = 'InMemoryTodoRepository',
   sqliteName = 'SqliteTodoRepository',
 ): void {
-  describe(`(both repos) ${body.name ?? body.toString().slice(0, 40)}`, () => {
+  // The label falls back to a source snippet when the function has no name.
+  const rawName: string | undefined = (body as { name?: string }).name;
+  const label = rawName ?? body.toString().slice(0, 40);
+  describe(`(both repos) ${label}`, () => {
     it(inMemoryName, async () => {
       const repo = new InMemoryTodoRepository();
       await body(repo);
@@ -39,7 +42,7 @@ function runBoth(
       try {
         await body(repo);
       } finally {
-        (repo as SqliteTodoRepository & { close?: () => void }).close?.();
+        repo.close();
       }
     });
   });
@@ -67,7 +70,7 @@ describe('APP1-S3 independent verification', () => {
     await expect(sqlite.clearAll()).resolves.toBeUndefined();
     expect(await inMem.list()).toEqual([]);
     expect(await sqlite.list()).toEqual([]);
-    (sqlite as SqliteTodoRepository & { close?: () => void }).close?.();
+    sqlite.close();
   });
 
   // AC2: SqliteTodoRepository implements all five methods + clearAll and passes the
@@ -154,10 +157,14 @@ describe('APP1-S3 independent verification', () => {
     let app;
     try {
       app = buildApp();
-      const created = await app.inject({ method: 'POST', url: '/todos', payload: { title: 'via default' } });
+      const created = await app.inject({
+        method: 'POST',
+        url: '/todos',
+        payload: { title: 'via default' },
+      });
       expect(created.statusCode).toBe(201);
       const listed = await app.inject({ method: 'GET', url: '/todos' });
-      expect(JSON.parse(listed.body).map((t: Todo) => t.title)).toEqual(['via default']);
+      expect((JSON.parse(listed.body) as Todo[]).map((t) => t.title)).toEqual(['via default']);
     } finally {
       await app.close();
       if (prev === undefined) delete process.env['TODO_DB_PATH'];
@@ -168,7 +175,7 @@ describe('APP1-S3 independent verification', () => {
     }
   });
 
-  it('AC7: the default path is ./data/todos.db when TODO_DB_PATH is unset', async () => {
+  it('AC7: the default path is ./data/todos.db when TODO_DB_PATH is unset', () => {
     // The source constant must default to ./data/todos.db (D3). Read the constant
     // indirectly: buildApp with a temp cwd is overkill; assert via the repo default.
     // Instead verify the defaulting expression by pointing env unset and checking the
@@ -218,14 +225,20 @@ describe('APP1-S3 independent verification', () => {
     process.env['TODO_DB_PATH'] = dbPath;
     try {
       const app1 = buildApp({ newId: () => 'http-1' });
-      const res = await app1.inject({ method: 'POST', url: '/todos', payload: { title: 'persisted over http' } });
+      const res = await app1.inject({
+        method: 'POST',
+        url: '/todos',
+        payload: { title: 'persisted over http' },
+      });
       expect(res.statusCode).toBe(201);
       await app1.close();
 
       // Fresh process-equivalent: new app on the same file path.
       const app2 = buildApp();
       const listed = await app2.inject({ method: 'GET', url: '/todos' });
-      expect(JSON.parse(listed.body).map((t: Todo) => t.title)).toEqual(['persisted over http']);
+      expect((JSON.parse(listed.body) as Todo[]).map((t) => t.title)).toEqual([
+        'persisted over http',
+      ]);
       await app2.close();
     } finally {
       if (prev === undefined) delete process.env['TODO_DB_PATH'];
@@ -238,7 +251,9 @@ describe('APP1-S3 independent verification', () => {
   it('AC9: .gitignore contains data/ and engines pins node >= 24.15.0', () => {
     const gitignore = readFileSync(resolve(process.cwd(), '.gitignore'), 'utf8');
     expect(gitignore).toMatch(/(^|\n)\s*data\s*\/?(\s*$|\n)/);
-    const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8'));
+    const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8')) as {
+      engines?: { node?: string };
+    };
     expect(pkg.engines?.node).toMatch(/>=\s*24\.15\.0/);
   });
 

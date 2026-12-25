@@ -138,6 +138,21 @@ describe('TodoService', () => {
     await service.create({ title: 'two' });
     expect((await service.list()).map((t) => t.title)).toEqual(['one', 'two']);
   });
+
+  it('clears every item via clearAll and leaves an empty, reusable store', async () => {
+    await service.create({ title: 'a' });
+    await service.create({ title: 'b' });
+    await expect(service.clearAll()).resolves.toBeUndefined();
+    expect(await service.list()).toEqual([]);
+    // The store is reusable: a create after the clear works.
+    await service.create({ title: 'c' });
+    expect((await service.list()).map((t) => t.title)).toEqual(['c']);
+  });
+
+  it('clearAll is idempotent on an empty store', async () => {
+    await expect(service.clearAll()).resolves.toBeUndefined();
+    expect(await service.list()).toEqual([]);
+  });
 });
 
 describe('normalizeQuery', () => {

@@ -87,4 +87,33 @@ describe('SqliteTodoRepository durability', () => {
     expect((await repo.list()).map((t) => t.id)).toEqual(['c']);
     repo.close();
   });
+
+  // AC6 (APP1-S4): the durable clear is transactional, so the store is never
+  // half-cleared. A repeated clearAll on an empty store is a no-op that leaves the
+  // store reusable.
+  it('clearAll is idempotent and atomic on the durable store', async () => {
+    const repo = new SqliteTodoRepository(dbPath);
+    await repo.create({
+      id: 'x',
+      title: 'one',
+      completed: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    await repo.clearAll();
+    expect(await repo.list()).toEqual([]);
+    // Second clear on an empty store is a no-op (atomic, no error).
+    await expect(repo.clearAll()).resolves.toBeUndefined();
+    expect(await repo.list()).toEqual([]);
+    // Reusable after clears.
+    await repo.create({
+      id: 'y',
+      title: 'two',
+      completed: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    expect((await repo.list()).map((t) => t.id)).toEqual(['y']);
+    repo.close();
+  });
 });

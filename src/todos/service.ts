@@ -137,6 +137,15 @@ export class TodoService {
     if (!deleted) throw notFoundError(`todo ${id} not found`);
   }
 
+  /**
+   * Wipe every stored item in one atomic operation (HLD 14.3 / D7). Delegates to
+   * the repository; the service owns the call, routes never touch the repo.
+   * Idempotent: clearing an already-empty store is a no-op.
+   */
+  clearAll(): Promise<void> {
+    return this.repo.clearAll();
+  }
+
   /** Current time, but never equal to or earlier than the previous updatedAt. */
   private nextUpdatedAt(previous: string): string {
     const now = this.now().getTime();
