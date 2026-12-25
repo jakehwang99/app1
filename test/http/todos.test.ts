@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { buildApp } from '../../src/app.js';
+import { SqliteTodoRepository } from '../../src/todos/sqlite-repository.js';
 import type { ErrorBody } from '../../src/http-errors.js';
 import type { Todo } from '../../src/todos/types.js';
 
@@ -18,18 +22,35 @@ describe('/todos HTTP API', () => {
   let app: FastifyInstance;
   let clock: number;
   let seq: number;
+  let repo: SqliteTodoRepository;
+  let dbPath: string;
 
   beforeEach(() => {
     clock = Date.parse('2026-01-01T00:00:00.000Z');
     seq = 0;
+    // Isolate every app on its own temp-file database so test files do not share
+    // the run default (a file on disk). The temp file is removed after each test,
+    // so no artifact is left under ./data/ (APP1-S3 AC6, HLD 13.5 / D3).
+    dbPath = join(
+      tmpdir(),
+      `app1-todos-${String(Date.now())}-${Math.random().toString(16).slice(2)}.db`,
+    );
+    repo = new SqliteTodoRepository(dbPath);
     app = buildApp({
       now: () => new Date(clock),
       newId: () => `todo-${String(++seq)}`,
+      repository: repo,
     });
   });
 
   afterEach(async () => {
     await app.close();
+    repo.close();
+    try {
+      rmSync(dbPath);
+    } catch {
+      // The file may already be gone; ignore.
+    }
   });
 
   async function create(payload: unknown): Promise<LightMyRequestResponse> {

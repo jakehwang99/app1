@@ -12,4 +12,10 @@ export interface TodoRepository {
   create(todo: Todo): Promise<Todo>;
   update(id: string, patch: TodoPatch): Promise<Todo | undefined>;
   delete(id: string): Promise<boolean>;
+  /**
+   * Wipe every stored item in one atomic operation. Added by APP1-S3 (HLD 14.3):
+   * additive to the seam so both the in-memory and SQLite stores implement it. The
+   * HTTP "clear all" endpoint (APP1-S4) calls it through the service.
+   */
+  clearAll(): Promise<void>;
 }

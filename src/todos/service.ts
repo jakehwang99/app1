@@ -47,8 +47,11 @@ export function normalizeQuery(
   input: ListTodoInput & { completed?: 'true' | 'false' | boolean },
 ): TodoFilter {
   const filter: TodoFilter = {};
-  if (input.completed !== undefined) {
-    filter.completed = input.completed === true || input.completed === 'true';
+  const completed = input.completed;
+  if (completed !== undefined) {
+    // The query schema passes a string, but callers may also pass a real boolean;
+    // normalize both to a boolean filter value.
+    filter.completed = typeof completed === 'boolean' ? completed : completed === 'true';
   }
 
   if (input.q === undefined) return filter;

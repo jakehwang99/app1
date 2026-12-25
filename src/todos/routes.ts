@@ -30,15 +30,18 @@ function registerTodoRoutes(app: FastifyInstance, service: TodoService): void {
     },
   );
 
-  app.get(
+  app.get<{ Querystring: ListTodoInput }>(
     '/todos',
     {
       // HLD section 8: completed is matched exactly as the strings "true" /
-      // "false", so disable type coercion for this query schema.
-      schema: { query: listTodosQuerySchema },
+      // "false", so disable type coercion for this query schema. Fastify compiles
+      // the query schema from the `querystring` key and applies it to request.query;
+      // the Fastify schema type omits that key, so the options object is cast
+      // explicitly (behavior is unchanged - query validation still runs).
+      schema: { querystring: listTodosQuerySchema },
       querystring: { coerceTypes: false },
-    },
-    async (request) => service.list(request.query as ListTodoInput),
+    } as unknown as Parameters<FastifyInstance['get']>[1],
+    async (request) => service.list(request.query),
   );
 
   app.get<{ Params: IdParams }>(

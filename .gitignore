@@ -2,3 +2,5 @@ docs/status.md
 node_modules/
 dist/
 coverage/
+# Durable SQLite database (APP1-S3 / D3, HLD 13.5): never commit to-do data.
+data/

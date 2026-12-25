@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { handleError, notFoundHandler } from './http-errors.js';
-import { InMemoryTodoRepository } from './todos/in-memory-repository.js';
+import { SqliteTodoRepository } from './todos/sqlite-repository.js';
 import type { TodoRepository } from './todos/repository.js';
 import { TodoService } from './todos/service.js';
 import { todoRoutes } from './todos/routes.js';
@@ -11,6 +11,9 @@ export type AppOptions = {
   now?: () => Date;
   newId?: () => string;
 };
+
+/** Default durable store location (HLD 13.5 / D3); override via `TODO_DB_PATH`. */
+const DEFAULT_DB_PATH = './data/todos.db';
 
 export function buildApp(options: AppOptions = {}): FastifyInstance {
   const app = Fastify({
@@ -24,7 +27,12 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   app.setErrorHandler(handleError);
   app.setNotFoundHandler(notFoundHandler);
 
-  const service = new TodoService(options.repository ?? new InMemoryTodoRepository(), {
+  // Run default is the durable SQLite store (HLD 13.1 / D9); the in-memory repo
+  // remains the test default - tests inject `options.repository`.
+  const repository =
+    options.repository ?? new SqliteTodoRepository(process.env['TODO_DB_PATH'] ?? DEFAULT_DB_PATH);
+
+  const service = new TodoService(repository, {
     ...(options.now ? { now: options.now } : {}),
     ...(options.newId ? { newId: options.newId } : {}),
   });

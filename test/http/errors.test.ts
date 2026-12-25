@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { buildApp } from '../../src/app.js';
+import { SqliteTodoRepository } from '../../src/todos/sqlite-repository.js';
 import { AppError, ErrorCode } from '../../src/errors.js';
 import type { ErrorBody } from '../../src/http-errors.js';
 
@@ -10,13 +14,28 @@ function json(res: LightMyRequestResponse): ErrorBody {
 
 describe('error format', () => {
   let app: FastifyInstance;
+  let repo: SqliteTodoRepository;
+  let dbPath: string;
 
   beforeEach(() => {
-    app = buildApp();
+    // Each test uses its own temp-file database so the default (file-backed) store
+    // never leaks data between tests or leaves an artifact under ./data/.
+    dbPath = join(
+      tmpdir(),
+      `app1-errors-${String(Date.now())}-${Math.random().toString(16).slice(2)}.db`,
+    );
+    repo = new SqliteTodoRepository(dbPath);
+    app = buildApp({ repository: repo });
   });
 
   afterEach(async () => {
     await app.close();
+    repo.close();
+    try {
+      rmSync(dbPath);
+    } catch {
+      // The file may already be gone; ignore.
+    }
   });
 
   it('returns NOT_FOUND shape for an unknown route', async () => {

@@ -2,6 +2,9 @@
   "name": "app1",
   "version": "0.1.0",
   "description": "",
+  "engines": {
+    "node": ">=24.15.0"
+  },
   "main": "dist/server.js",
   "directories": {
     "doc": "docs"

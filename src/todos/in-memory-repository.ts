@@ -61,4 +61,10 @@ export class InMemoryTodoRepository implements TodoRepository {
   delete(id: string): Promise<boolean> {
     return Promise.resolve(this.items.delete(id));
   }
+
+  clearAll(): Promise<void> {
+    // Atomic under JS single-thread semantics (HLD 14.4 / D7).
+    this.items.clear();
+    return Promise.resolve();
+  }
 }
